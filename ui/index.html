@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kronos Installer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar" dir="ltr" data-tauri-drag-region>
+  <img src="logo.png" alt="" draggable="false" data-tauri-drag-region><span data-tauri-drag-region>Kronos Installer</span><span class="grow" data-tauri-drag-region></span>
+  <span id="new" dir="auto" hidden><span id="new-text"></span> <button class="link" id="get-new" data-t="get_new"></button></span>
+  <button class="cap" id="min" tabindex="-1"><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></button>
+  <button class="cap" id="max" tabindex="-1"></button>
+  <button class="cap x" id="close" tabindex="-1"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0 0 10"/></svg></button>
+</header>
+<main>
+  <div class="wrap">
+    <div class="head">
+      <b id="top"></b><span class="grow"></span>
+      <label for="lang" data-t="display_language"></label>
+      <select id="lang" dir="ltr"></select>
+    </div>
+    <p class="say warn" id="no-exe" data-t="no_exe" hidden></p>
+    <section id="place" hidden>
+      <div class="sec"><h3 data-t="location"></h3><span class="grow"></span><button class="ghost sm" id="open" data-t="open_folder"></button><button class="sm" id="change" data-t="change"></button></div>
+      <div class="path" id="dir" dir="ltr"></div>
+    </section>
+    <section>
+      <div class="sec"><h3 data-t="modes"></h3><span class="grow"></span><span class="muted small" id="count"></span></div>
+      <div class="tiles" id="modes"></div>
+    </section>
+    <section>
+      <div class="sec"><h3 data-t="game_languages"></h3><span class="muted small cap-note" data-t="language_note"></span></div>
+      <div class="chips" id="langs"></div>
+      <div class="plays" id="plays" hidden><label for="game-lang" data-t="game_plays_in"></label><select id="game-lang"></select></div>
+    </section>
+    <section>
+      <div class="sec"><h3>Steam</h3></div>
+      <div class="form">
+        <label for="user" data-t="username"></label><input id="user" dir="auto" maxlength="64" spellcheck="false" autocomplete="off" data-hint="username_hint">
+        <label for="pass" data-t="password"></label><input id="pass" dir="auto" type="password" maxlength="256" autocomplete="new-password" data-hint="password_hint">
+        <span class="lab" data-t="check"></span>
+        <div class="how"><div class="seg" id="method"><button data-m="phone" data-t="by_app"></button><button data-m="code" data-t="by_code"></button></div><span class="muted small" id="about"></span></div>
+      </div>
+    </section>
+    <div class="row">
+      <button class="primary" id="go"></button>
+      <button id="verify" data-t="verify_files" hidden></button>
+      <button class="ghost" id="stop" data-t="stop" hidden></button>
+      <span class="muted small" id="size" hidden></span>
+    </div>
+    <div class="ask wait" id="wait" hidden><span id="wait-text"></span><button class="sm" id="wait-off" data-t="wait_off"></button></div>
+    <p class="say" id="say" role="status" hidden></p>
+    <div class="run" id="run" hidden>
+      <div id="prog">
+        <div class="row line"><span id="step"></span><span class="grow"></span><span id="much" dir="auto"></span><span id="pct" dir="ltr"></span></div>
+        <div class="track"><i id="fill"></i></div>
+      </div>
+      <div class="ask" id="ask" hidden></div>
+      <input class="answer" id="answer" dir="auto" spellcheck="false" autocomplete="off" hidden>
+      <div class="fold"><span data-t="output"></span><i></i><button class="ghost sm" id="copy"></button><button class="ghost sm sq" id="fold"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button></div>
+      <div class="out" id="out" dir="ltr"></div>
+    </div>
+    <div class="small about">
+      <p class="links"><button class="link" id="github" data-t="on_github" hidden></button><button class="link" id="licenses" data-t="licenses"></button></p>
+      <p class="muted note"><span data-t="note"></span> <span id="credit"></span></p>
+    </div>
+    <footer class="small" dir="ltr">
+      <p><b>TRESOP</b> - Call of Duty: Black Ops 7 Kronos Compatible Depot Installer</p>
+      <p><b>Scrally</b> - Depot Gathering &amp; Original Scripts</p>
+      <p><b>Conkeitime</b> - Kronos Installer Icon</p>
+    </footer>
+  </div>
+</main>
+<div class="veil" id="veil" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="m-title"><h3 id="m-title"></h3><div id="m-body"></div><div class="row end" id="m-btns"></div></div></div>
+<script src="strings.js"></script>
+<script src="select.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

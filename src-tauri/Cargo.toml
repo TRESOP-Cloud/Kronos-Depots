@@ -1,0 +1,50 @@
+[package]
+name = "kronos-installer"
+version = "1.0.0"
+edition = "2021"
+description = "Kronos Installer"
+publish = false
+
+[lib]
+name = "installer_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kronos-installer"
+path = "src/main.rs"
+required-features = ["app"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [], optional = true }
+
+[dependencies]
+tauri = { version = "2", features = [], optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+flate2 = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Power",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[features]
+default = ["app"]
+app = ["dep:tauri", "dep:tauri-plugin-dialog", "dep:tauri-build", "tauri/custom-protocol"]
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+strip = true
