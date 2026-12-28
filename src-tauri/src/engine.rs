@@ -28,6 +28,8 @@ pub struct State {
     pub pct: f64,
     pub got: u64,
     pub total: u64,
+    pub fetch: u64,
+    pub fetch_sure: bool,
     pub speed: u64,
     pub left: u64,
     pub checked: u64,
@@ -101,16 +103,6 @@ fn account(v: &mut Vec<String>, user: &str, code: bool) {
     if code {
         v.push("-no-mobile".into());
     }
-}
-
-const LEAVE_OUT: &str = "cod26";
-
-fn without_unused(dir: &Path, wanted: &[(u32, u64)]) -> Vec<String> {
-    if records::has_files_in(dir, wanted, LEAVE_OUT) != Some(false) {
-        return vec![];
-    }
-    let list = records::write_list(dir, &format!("regex:^(?!{LEAVE_OUT}(/|$))"));
-    list.map(|p| vec!["-filelist".into(), p.display().to_string()]).unwrap_or_default()
 }
 
 fn language_text(dir: &Path, set: Result<&'static str, Fail>) -> Result<Option<String>, Fail> {
@@ -200,13 +192,13 @@ fn to_run(dir: &Path, steps: &[Step], done: &BTreeMap<u32, u64>, refused: &BTree
     list.into_iter().zip(need).filter(|(l, need)| l.1 || *need).map(|(l, need)| (l.0, need)).collect()
 }
 
-pub fn size_left(dir: &Path, picks: &[String]) -> Option<u64> {
+pub fn size_left(dir: &Path, picks: &[String]) -> Option<(u64, bool)> {
     let done = records::finished(dir);
     let refused = records::refused(dir);
     let steps: Vec<Step> = plan(picks).into_iter().filter(|s| !refused.contains(&s.depot)).collect();
     let run = to_run(dir, &steps, &done, &refused, &BTreeSet::new(), false);
     let wanted: Vec<(u32, u64)> = run.iter().filter(|(_, need)| *need).map(|(s, _)| (s.depot, s.manifest)).collect();
-    records::bytes_to_fetch(dir, &wanted)
+    records::left_to_download(dir, &wanted)
 }
 
 fn prompt_of(t: &str) -> Option<&'static str> {
@@ -624,7 +616,7 @@ impl Engine {
         let pass = self.pass(job, dir, &run, picked, &done, Some(expected));
         let together = other_version(&steps, &done);
         self.change(|s| s.steps = run.len());
-        if let (Some(bytes), Some(free)) = (records::bytes_to_fetch(dir, &pass.left()), sys::free_space(dir)) {
+        if let (Some(bytes), Some(free)) = (records::space_needed(dir, &pass.left()), sys::free_space(dir)) {
             if bytes > 0 && bytes + SPARE_SPACE > free {
                 return Err(Fail::with("no_space", &[&bytes.to_string(), &free.to_string()]));
             }
@@ -639,7 +631,9 @@ impl Engine {
             if self.stopping() {
                 return Err(Fail::new("stopped"));
             }
+            let fetch = records::left_to_download(dir, &pass.left()).filter(|_| !verify).unwrap_or_default();
             self.change(|s| {
+                (s.fetch, s.fetch_sure) = fetch;
                 s.phase = "start";
                 s.busy = "";
                 s.left = 0;
@@ -649,8 +643,7 @@ impl Engine {
             let mut asked: Vec<(u32, u64)> = wanted.iter().chain(&asks).copied().collect();
             asked.sort_by_key(|a| depots::place_of(a.0));
             *pass.asked.borrow_mut() = asked.iter().map(|a| a.0).collect();
-            let mut args = download_args(dir, &asked, &job.user, job.code);
-            args.extend(without_unused(dir, &wanted));
+            let args = download_args(dir, &asked, &job.user, job.code);
             let mut r = self.tries(&pass, &args, password);
             self.learn(&pass, refused, told);
             let now = records::finished(dir);
@@ -891,9 +884,6 @@ impl Engine {
         }
         if pass.halt.borrow().is_some() {
             return;
-        }
-        if t.starts_with("Warning: Unable to load filelist") {
-            *pass.halt.borrow_mut() = Some(Fail::with("step_failed", &[&pass.steps[0].depot.to_string()]));
         }
         if let Some(d) = refused(t) {
             pass.refused.borrow_mut().insert(d);

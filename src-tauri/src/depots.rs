@@ -232,6 +232,13 @@ pub fn with_japan(item: &Item) -> Vec<(u32, u64)> {
     item.depots.iter().flat_map(|d| [Some(*d), after(d.0)]).flatten().collect()
 }
 
+pub fn every() -> Vec<(u32, u64)> {
+    let mut all: Vec<(u32, u64)> = MODES.iter().chain(LANGS).flat_map(with_japan).collect();
+    all.sort_by_key(|d| place_of(d.0));
+    all.dedup();
+    all
+}
+
 pub fn copies(mode: &str) -> Vec<(u32, &'static str)> {
     let theirs = |d: u32| find(mode).is_some_and(|i| i.depots.iter().any(|x| x.0 == d));
     REGIONAL.iter().copied().flatten().copied().filter(|r| theirs(r.0)).collect()

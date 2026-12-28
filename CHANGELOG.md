@@ -1,12 +1,19 @@
 # Changelog
 
+## 1.1.1 (2026-12-28)
+
+- Fixes the download size beside Install after a stopped install. It counted files that were set up on the drive but still blank as downloaded, so it showed too little.
+- Says "Up to" when part of a mode is already there, because only the check at the start can tell exactly how much is left.
+- Waits a moment and tries again if Windows is still holding the empty `cod26` folder when a download ends.
+- The size shown during the sign-in leaves out modes that are already installed.
+
 ## 1.1 (2026-12-28)
 
 - The game now goes in `Kronos BO7\cod25`. Version 1.0 put it in `BO7\cod25\cod25`.
 - Moves an install from version 1.0 to the new folder without downloading it again, finished or stopped partway. Press Move at the top, or Install or Verify files.
-- No longer makes an empty `cod26` folder, and removes the one version 1.0 made if it's empty.
+- Removes the empty `cod26` folder that Steam's file lists make, once a download ends.
 - Shows Black Ops 7 as installed at the top once it is. Version 1.0 looked for the game's exe in the wrong folder.
-- Notices when the game is open and asks you to close it first. Version 1.0 missed that for the same reason.
+- Asks you to close the game before installing or verifying if it's still running. Version 1.0 didn't notice, because of the double `cod25` folder.
 - Shows which folder to pick if the Kronos launcher asks for the game folder.
 
 ## 1.0 (2026-12-27)

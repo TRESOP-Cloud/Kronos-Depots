@@ -37,17 +37,17 @@ To check the file, open PowerShell in the folder it's in and run:
 Get-FileHash .\KronosInstaller.exe
 ```
 
-For version 1.1 the hash has to be exactly this:
+For version 1.1.1 the hash has to be exactly this:
 
 ```
-094AB75F36529A4178A2683F043AC01DE8C4CA94D3DD6B5320879F44C48AEA77
+D645CC9727BB81FE11589770D3B750F68DAE2E9F812FECDB0A7D60F1ADD74961
 ```
 
 If it's different, delete the file and download it again from here.
 
 ## Coming from version 1.0
 
-Version 1.0 put the game in `BO7\cod25\cod25`. When you open 1.1, it shows a Move button that moves everything to `Kronos BO7\cod25`, and Install and Verify files do the same first. The folder is only renamed, so nothing is downloaded again and a stopped download carries on. Close the game and the Kronos launcher before you move it.
+Version 1.0 put the game in `BO7\cod25\cod25`. When you open a newer version, it shows a Move button that moves everything to `Kronos BO7\cod25`, and Install and Verify files do the same first. The folder is only renamed, so nothing is downloaded again and a stopped download carries on. Close the game and the Kronos launcher before you move it.
 
 If your launcher still points at the old folder, pick the new one there.
 

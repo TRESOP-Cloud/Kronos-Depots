@@ -73,6 +73,10 @@ pub fn shown(root: &Path) -> PathBuf {
     if old(root).is_some_and(|o| raised_by_hand(&o)) { dir } else { game(&dir) }
 }
 
+fn holds_a_file(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|d| d.flatten().any(|e| !e.file_type().is_ok_and(|t| t.is_dir()) || holds_a_file(&e.path())))
+}
+
 fn remove_empty(dir: &Path) {
     if std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) {
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -83,8 +87,18 @@ fn remove_empty(dir: &Path) {
 }
 
 pub fn drop_unused(base: &Path) {
-    remove_empty(&base.join("cod26"));
-    remove_empty(&records::folder(base).join("staging").join("cod26"));
+    for dir in [base.join("cod26"), records::folder(base).join("staging").join("cod26")] {
+        for _ in 0..5 {
+            if !dir.exists() || holds_a_file(&dir) {
+                break;
+            }
+            remove_empty(&dir);
+            if dir.exists() {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+    }
+    let _ = std::fs::remove_file(records::folder(base).join("depot.files"));
 }
 
 fn shift(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -378,7 +392,27 @@ mod tests {
         write(base(&root).join("cod26/real.ff"), "x");
         std::fs::create_dir_all(base(&root).join("cod26/empty")).unwrap();
         drop_unused(&base(&root));
-        assert!(base(&root).join("cod26/real.ff").is_file() && !base(&root).join("cod26/empty").exists());
+        assert!(base(&root).join("cod26/real.ff").is_file() && base(&root).join("cod26/empty").exists());
+        std::fs::remove_file(base(&root).join("cod26/real.ff")).unwrap();
+        std::fs::create_dir_all(records::folder(&base(&root)).join("staging/cod26/a/b")).unwrap();
+        drop_unused(&base(&root));
+        assert!(!base(&root).join("cod26").exists() && !records::folder(&base(&root)).join("staging/cod26").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_locked_folder_is_left_for_the_next_time() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = fresh("locked");
+        let dir = base(&root).join("cod26");
+        std::fs::create_dir_all(&dir).unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).custom_flags(0x0200_0000).open(&dir).unwrap();
+        drop_unused(&base(&root));
+        println!("locked folder still there: {}", dir.exists());
+        drop(held);
+        drop_unused(&base(&root));
+        assert!(!dir.exists());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

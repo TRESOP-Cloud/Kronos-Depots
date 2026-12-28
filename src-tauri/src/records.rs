@@ -1,4 +1,4 @@
-use crate::depots;
+use crate::{depots, watch};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -9,6 +9,7 @@ const END: u32 = 0x32C4_15AB;
 const DIR_FLAG: u64 = 64;
 const LINK_FLAG: u64 = 512;
 const BIG: u64 = 1 << 20;
+const NOT_WRITTEN_YET: u64 = 64 << 20;
 pub const UNFINISHED: u64 = u64::MAX;
 
 pub fn folder(dir: &Path) -> PathBuf {
@@ -147,22 +148,6 @@ pub fn ours(dir: &Path) -> bool {
     kept_path(dir).is_file() || running_path(dir).is_file()
 }
 
-pub fn has_files_in(dir: &Path, wanted: &[(u32, u64)], top: &str) -> Option<bool> {
-    let inside = |e: &Entry| e.key().split('/').next() == Some(top);
-    let mut any = false;
-    for (depot, manifest) in wanted {
-        any |= listed(&std::fs::read(manifest_path(dir, *depot, *manifest)).ok()?, DIR_FLAG)?.iter().any(inside);
-    }
-    Some(any)
-}
-
-pub fn write_list(dir: &Path, text: &str) -> Option<PathBuf> {
-    let p = folder(dir).join("depot.files");
-    std::fs::create_dir_all(folder(dir)).ok()?;
-    write_whole(&p, text.as_bytes()).ok()?;
-    std::fs::read_to_string(&p).is_ok_and(|t| t == text).then_some(p)
-}
-
 fn running_path(dir: &Path) -> PathBuf {
     folder(dir).join("depot.config.running")
 }
@@ -260,10 +245,6 @@ pub fn manifest_path(dir: &Path, depot: u32, manifest: u64) -> PathBuf {
 }
 
 pub fn parse_manifest(b: &[u8]) -> Option<Vec<Entry>> {
-    listed(b, DIR_FLAG | LINK_FLAG)
-}
-
-fn listed(b: &[u8], leave_out: u64) -> Option<Vec<Entry>> {
     let word = |i: usize| b.get(i..i + 4).map(|s| u32::from_le_bytes(s.try_into().unwrap()));
     let mut i = 0;
     let mut files = None;
@@ -291,7 +272,7 @@ fn listed(b: &[u8], leave_out: u64) -> Option<Vec<Entry>> {
                     _ => {}
                 }
             }
-            if flags & leave_out == 0 && !name.is_empty() {
+            if flags & (DIR_FLAG | LINK_FLAG) == 0 && !name.is_empty() {
                 v.push(Entry { name, size, sha });
             }
         }
@@ -359,7 +340,57 @@ pub fn drop_unfinished(dir: &Path, refused: &BTreeSet<u32>) {
     }
 }
 
-pub fn bytes_to_fetch(dir: &Path, depots: &[(u32, u64)]) -> Option<u64> {
+fn undecided(dir: &Path, done: &BTreeMap<u32, u64>) -> (HashMap<String, Entry>, Vec<Entry>) {
+    let mut whole: HashMap<String, Entry> = HashMap::new();
+    let mut other = vec![];
+    for (depot, manifest) in depots::every() {
+        let state = done.get(&depot);
+        if state != Some(&manifest) && state != Some(&UNFINISHED) {
+            continue;
+        }
+        for f in files_of(dir, depot, manifest).unwrap_or_default() {
+            if state == Some(&UNFINISHED) {
+                other.push(f);
+            } else if let Some(old) = whole.insert(f.key(), f.clone()).filter(|old| !old.same(&f)) {
+                other.push(old);
+            }
+        }
+    }
+    (whole, other)
+}
+
+pub fn left_to_download(dir: &Path, wanted: &[(u32, u64)]) -> Option<(u64, bool)> {
+    let done = finished(dir);
+    let (mut whole, other) = undecided(dir, &done);
+    for f in &other {
+        if whole.get(&f.key()).is_some_and(|w| !w.same(f)) {
+            whole.remove(&f.key());
+        }
+    }
+    let mut last = HashMap::new();
+    for (d, m) in wanted {
+        last.extend(files_of(dir, *d, *m)?.into_iter().map(|f| (f.key(), (f, (*d, *m)))));
+    }
+    let (mut left, mut sure) = (0, true);
+    for part in wanted {
+        let (mut certain, mut doubtful, mut absent) = (0, 0, 0);
+        for (key, (f, _)) in last.iter().filter(|(_, (_, owner))| owner == part) {
+            if whole.get(key).is_some_and(|w| w.same(f)) && f.there(dir) {
+                certain += f.size;
+            } else if dir.join(&f.name).exists() {
+                doubtful += f.size;
+            } else {
+                absent += f.size;
+            }
+        }
+        let good = watch::left_off(dir, part.0, part.1).saturating_sub(certain + absent + NOT_WRITTEN_YET).min(doubtful);
+        left += absent + doubtful - good;
+        sure = sure && doubtful == 0;
+    }
+    Some((left, sure))
+}
+
+pub fn space_needed(dir: &Path, depots: &[(u32, u64)]) -> Option<u64> {
     let mut last = HashMap::new();
     for (d, m) in depots {
         last.extend(files_of(dir, *d, *m)?.into_iter().map(|f| (f.key(), f)));

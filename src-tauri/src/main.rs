@@ -259,7 +259,7 @@ async fn move_old(h: AppHandle) -> Result<(), Fail> {
 }
 
 #[tauri::command]
-async fn size(h: AppHandle, picks: Vec<String>) -> Option<u64> {
+async fn size(h: AppHandle, picks: Vec<String>) -> Option<(u64, bool)> {
     let run = tauri::async_runtime::spawn_blocking(move || {
         let dir = place::current(&h.state::<App>().root()?);
         engine::size_left(&dir, &picks)

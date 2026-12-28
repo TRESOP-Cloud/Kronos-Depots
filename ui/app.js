@@ -48,6 +48,7 @@ const gb = (n) => {
   const [v, u] = n >= 1e9 ? [n / 1e9, "GB"] : n >= 1e6 ? [n / 1e6, "MB"] : [n / 1e3, "KB"];
   return `${v.toLocaleString(lang[2] === "ar" ? "en" : lang[2], { maximumFractionDigits: v < 100 ? 1 : 0 })} ${u}`;
 };
+const toGet = (n, sure) => t(sure ? "size_known" : "size_upto", iso(gb(n)));
 const iso = (s) => `\u2068${s}\u2069`;
 const failText = (f) => {
   if (!f || !f.code) return t("other_error", iso(String(f)));
@@ -158,8 +159,8 @@ async function drawSize() {
   const mine = ++sizing, e = $("#size");
   const n = !state.running && info.root && picks.size ? await call("size", { picks: [...picks] }).catch(() => null) : null;
   if (mine !== sizing) return;
-  e.hidden = !n;
-  e.textContent = n ? t("size_known", iso(gb(n))) : "";
+  e.hidden = !n || !n[0];
+  e.textContent = n ? toGet(...n) : "";
 }
 
 function drawTop() {
@@ -191,7 +192,7 @@ function drawRun() {
     if (s.speed > 1e4) much.push(iso(`${gb(s.speed)}/s`));
     const min = Math.ceil(s.left / 60);
     if (s.left) much.push(min < 60 ? t("left_m", min) : t("left_h", Math.floor(min / 60), min % 60));
-  } else if (s.running && s.total && s.busy !== "waiting") much.push(t("size_known", iso(gb(s.total - s.got))));
+  } else if (s.running && s.fetch && s.busy !== "waiting") much.push(toGet(s.fetch, s.fetch_sure));
   $("#much").textContent = much.join(" · ");
   const checking = s.running && files && s.busy === "check" && !verify;
   $("#pct").textContent = (files && !checking) || s.ok ? `${(s.pct || 0).toFixed(1)}%` : "";
