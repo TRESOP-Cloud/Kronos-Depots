@@ -1,4 +1,4 @@
-use crate::{depots, records, Fail};
+use crate::{depots, place, records, Fail};
 use std::path::{Path, PathBuf};
 
 pub const ENGLISH: &str = "en";
@@ -70,6 +70,23 @@ pub fn set(dir: &Path, id: &str) -> Result<(), Fail> {
     std::fs::write(&p, name).map_err(fail)
 }
 
+pub fn carry_over(from: &Path, to: &Path) {
+    if !matches!(read(from), Forced::Known(_)) {
+        return;
+    }
+    match read(to) {
+        Forced::Known(_) => {
+            let _ = std::fs::remove_file(path(from));
+        }
+        Forced::Missing => {
+            let _ = std::fs::create_dir_all(to.join("steam_settings"));
+            let _ = std::fs::rename(path(from), path(to));
+        }
+        Forced::Other(_) => {}
+    }
+    let _ = std::fs::remove_dir(from.join("steam_settings"));
+}
+
 pub fn installed(dir: &Path) -> Vec<&'static str> {
     let done = records::finished(dir);
     depots::LANGS.iter().filter(|l| records::item_done(dir, &done, l.depots)).map(|l| l.id).collect()
@@ -97,16 +114,31 @@ pub fn wanted(picked: Option<&str>, now: &Forced, saved: &str, installed: &[&'st
     }
 }
 
-pub fn settle(dir: &Path, picked: Option<&str>, saved: &str) -> Result<&'static str, Fail> {
-    let now = read(dir);
-    let id = wanted(picked, &now, saved, &installed(dir));
-    if now == Forced::Known(ENGLISH) && id == ENGLISH {
-        return Ok(id);
+pub fn settle(base: &Path, picked: Option<&str>, saved: &str) -> Result<&'static str, Fail> {
+    let dir = place::game(base);
+    let now = read(&dir);
+    let have = installed(base);
+    if let Forced::Known(id) = now {
+        if picked.is_none() && id != saved && !have.contains(&id) {
+            return Ok(id);
+        }
     }
+    let id = wanted(picked, &now, saved, &have);
     if now == Forced::Missing && id == ENGLISH {
         return Ok(id);
     }
-    set(dir, id).map(|_| id)
+    set(&dir, id).map(|_| id)
+}
+
+pub fn ahead(base: &Path, picks: &[String], saved: &str) -> Result<&'static str, Fail> {
+    let dir = place::game(base);
+    let mut have = installed(base);
+    have.extend(depots::LANGS.iter().map(|l| l.id).filter(|l| picks.iter().any(|p| p == l)));
+    let id = wanted(single_pick(picks), &read(&dir), saved, &have);
+    if id == ENGLISH {
+        return Ok(id);
+    }
+    set(&dir, id).map(|_| id)
 }
 
 pub fn single_pick(picks: &[String]) -> Option<&str> {

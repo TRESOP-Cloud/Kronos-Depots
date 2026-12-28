@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1 (2026-12-28)
+
+- The game now goes in `Kronos BO7\cod25`. Version 1.0 put it in `BO7\cod25\cod25`.
+- Moves an install from version 1.0 to the new folder without downloading it again, finished or stopped partway. Press Move at the top, or Install or Verify files.
+- No longer makes an empty `cod26` folder, and removes the one version 1.0 made if it's empty.
+- Shows Black Ops 7 as installed at the top once it is. Version 1.0 looked for the game's exe in the wrong folder.
+- Notices when the game is open and asks you to close it first. Version 1.0 missed that for the same reason.
+- Shows which folder to pick if the Kronos launcher asks for the game folder.
+
 ## 1.0 (2026-12-27)
 
 First release.

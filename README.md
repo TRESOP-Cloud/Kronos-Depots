@@ -14,8 +14,8 @@ You need 64-bit Windows 10 or 11.
 2. Open it. There is nothing else to unzip or install.
 3. Pick your modes. Warzone is needed for Carry Forward. Pick a language only if you don't want English.
 4. Type your Steam username and password and press Install. With the Steam app on your account, you can approve the sign-in there or type its code. Without it, Steam emails you a code.
-5. Pick a folder on a drive with enough space. The game goes in `BO7\cod25` inside it.
-6. When it's done, get `KronosLauncher.exe` from the Discord, put it in the folder you picked and open it to play.
+5. Pick a folder on a drive with enough space. The game goes in `Kronos BO7\cod25` inside it.
+6. When it's done, get `KronosLauncher.exe` from the Discord, put it in the folder you picked and open it to play. If it asks for the game folder, pick the `cod25` folder inside `Kronos BO7`.
 
 The line at the top says if Black Ops 7 is installed. You can stop at any time and press Install later to carry on. It first checks everything that's already on the drive, which can take a while with a big mode. Picking something that's already installed, or pressing Verify files, checks every file and downloads the broken ones again.
 
@@ -37,13 +37,19 @@ To check the file, open PowerShell in the folder it's in and run:
 Get-FileHash .\KronosInstaller.exe
 ```
 
-For version 1.0 the hash has to be exactly this:
+For version 1.1 the hash has to be exactly this:
 
 ```
-63E6A72CB0A6F3C4DEC4B399C19BB535BA06E32F17C8A4026C68EA395133B1D1
+094AB75F36529A4178A2683F043AC01DE8C4CA94D3DD6B5320879F44C48AEA77
 ```
 
 If it's different, delete the file and download it again from here.
+
+## Coming from version 1.0
+
+Version 1.0 put the game in `BO7\cod25\cod25`. When you open 1.1, it shows a Move button that moves everything to `Kronos BO7\cod25`, and Install and Verify files do the same first. The folder is only renamed, so nothing is downloaded again and a stopped download carries on. Close the game and the Kronos launcher before you move it.
+
+If your launcher still points at the old folder, pick the new one there.
 
 ## When Steam limits sign-ins
 

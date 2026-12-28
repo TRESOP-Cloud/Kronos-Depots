@@ -143,6 +143,26 @@ pub fn finished(dir: &Path) -> BTreeMap<u32, u64> {
     parse_config(&raw).filter(|m| !m.is_empty()).or_else(|| read_kept(dir)).unwrap_or_default()
 }
 
+pub fn ours(dir: &Path) -> bool {
+    kept_path(dir).is_file() || running_path(dir).is_file()
+}
+
+pub fn has_files_in(dir: &Path, wanted: &[(u32, u64)], top: &str) -> Option<bool> {
+    let inside = |e: &Entry| e.key().split('/').next() == Some(top);
+    let mut any = false;
+    for (depot, manifest) in wanted {
+        any |= listed(&std::fs::read(manifest_path(dir, *depot, *manifest)).ok()?, DIR_FLAG)?.iter().any(inside);
+    }
+    Some(any)
+}
+
+pub fn write_list(dir: &Path, text: &str) -> Option<PathBuf> {
+    let p = folder(dir).join("depot.files");
+    std::fs::create_dir_all(folder(dir)).ok()?;
+    write_whole(&p, text.as_bytes()).ok()?;
+    std::fs::read_to_string(&p).is_ok_and(|t| t == text).then_some(p)
+}
+
 fn running_path(dir: &Path) -> PathBuf {
     folder(dir).join("depot.config.running")
 }
@@ -240,6 +260,10 @@ pub fn manifest_path(dir: &Path, depot: u32, manifest: u64) -> PathBuf {
 }
 
 pub fn parse_manifest(b: &[u8]) -> Option<Vec<Entry>> {
+    listed(b, DIR_FLAG | LINK_FLAG)
+}
+
+fn listed(b: &[u8], leave_out: u64) -> Option<Vec<Entry>> {
     let word = |i: usize| b.get(i..i + 4).map(|s| u32::from_le_bytes(s.try_into().unwrap()));
     let mut i = 0;
     let mut files = None;
@@ -267,7 +291,7 @@ pub fn parse_manifest(b: &[u8]) -> Option<Vec<Entry>> {
                     _ => {}
                 }
             }
-            if flags & (DIR_FLAG | LINK_FLAG) == 0 && !name.is_empty() {
+            if flags & leave_out == 0 && !name.is_empty() {
                 v.push(Entry { name, size, sha });
             }
         }

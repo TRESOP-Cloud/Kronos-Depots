@@ -169,6 +169,9 @@ function drawTop() {
   $("#no-exe").hidden = state.running || !info.noExe;
   $("#place").hidden = !info.root;
   $("#dir").textContent = info.dir;
+  $("#older").hidden = !info.moveTo || state.running;
+  $("#older-text").textContent = info.moveTo ? t("move_old", iso(info.moveTo)) : "";
+  $("#move").disabled = locked();
 }
 
 function drawRun() {
@@ -269,7 +272,7 @@ async function load(first) {
 
 async function recheck() {
   if (!info || state.running || answerModal) return;
-  const seen = (i) => JSON.stringify([i.root, i.dir, i.ready, i.noExe, i.modes, i.langs, i.gameLang, i.wait && [i.wait.resume, i.wait.left > 0]]);
+  const seen = (i) => JSON.stringify([i.root, i.dir, i.moveTo, i.ready, i.noExe, i.modes, i.langs, i.gameLang, i.wait && [i.wait.resume, i.wait.left > 0]]);
   const now = await call("info");
   if (state.running || answerModal || now.state.running) return;
   takeWait(now);
@@ -299,7 +302,7 @@ async function start(ids, whole) {
   }
   const verify = ids.every(have), user = $("#user").value.trim();
   const names = all().filter((i) => ids.includes(i.id)).map((i) => t(i.id)).join(lang[0] === "ar" ? "، " : lang[0] === "zh" ? "、" : ", ");
-  const body = [el("p", "", t(verify ? "ask_verify_text" : "ask_install_text", iso(names), iso(user))), el("code", "", info.dir)];
+  const body = [el("p", "", t(verify ? "ask_verify_text" : "ask_install_text", iso(names), iso(user))), el("code", "", info.moveTo || info.dir)];
   if (verify) body.push(el("p", "", t("ask_verify_kronos")));
   body.push(el("p", "", t(method === "code" ? "have_code" : "have_phone")));
   if (!(await ask(t(verify ? "ask_verify" : "ask_install"), body, [[t("cancel"), false, "ghost"], [t(verify ? "verify" : "install"), true, "primary"]]))) return;
@@ -360,6 +363,16 @@ $("#user").oninput = drawButtons;
 $("#go").onclick = () => start([...picks]);
 $("#verify").onclick = () => start(all().filter((i) => i.installed).map((i) => i.id), true);
 $("#change").onclick = () => pickPlace().then((ok) => ok && say()).catch((e) => say("bad", () => failText(e)));
+$("#move").onclick = async () => {
+  say();
+  $("#move").disabled = true;
+  let bad = null;
+  try { await call("move_old"); } catch (e) { bad = e; }
+  await load();
+  const { dir } = info;
+  say(bad ? "bad" : "good", () => (bad ? failText(bad) : t("move_done", iso(dir))));
+  draw();
+};
 $("#open").onclick = () => call("open_folder");
 $("#licenses").onclick = () => call("open_licenses").catch((e) => say("bad", () => failText(e)));
 $("#copy").onclick = async () => {
@@ -426,8 +439,8 @@ T.event.listen("state", async (e) => {
     else {
       if (answerModal) answerModal(false);
       await load().catch(() => {});
-      const root = info.root, f = s.end;
-      if (!(wait && f && f.code === "too_many_tries")) say(s.ok ? "good" : "bad", () => (f.code === "end_installed" ? t(f.code, iso(root)) : failText(f)));
+      const { root, dir } = info, f = s.end;
+      if (!(wait && f && f.code === "too_many_tries")) say(s.ok ? "good" : "bad", () => (f.code === "end_installed" ? t(f.code, iso(root), iso(dir)) : failText(f)));
       setTimeout(() => $("main").scrollTo({ top: 0, behavior: "smooth" }), 0);
       if (f && f.code === "bad_password") setTimeout(() => $("#pass").focus(), 0);
     }

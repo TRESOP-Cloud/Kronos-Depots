@@ -47,6 +47,7 @@ struct Run {
     stdin: Option<ChildStdin>,
     stop: bool,
     hide: Vec<String>,
+    language: Option<String>,
 }
 
 pub struct Job {
@@ -99,6 +100,26 @@ fn account(v: &mut Vec<String>, user: &str, code: bool) {
     v.extend(["-username".into(), user.into(), "-remember-password".into()]);
     if code {
         v.push("-no-mobile".into());
+    }
+}
+
+const LEAVE_OUT: &str = "cod26";
+
+fn without_unused(dir: &Path, wanted: &[(u32, u64)]) -> Vec<String> {
+    if records::has_files_in(dir, wanted, LEAVE_OUT) != Some(false) {
+        return vec![];
+    }
+    let list = records::write_list(dir, &format!("regex:^(?!{LEAVE_OUT}(/|$))"));
+    list.map(|p| vec!["-filelist".into(), p.display().to_string()]).unwrap_or_default()
+}
+
+fn language_text(dir: &Path, set: Result<&'static str, Fail>) -> Result<Option<String>, Fail> {
+    let file = language::path(&place::game(dir)).display().to_string();
+    match set {
+        Ok(language::ENGLISH) => Ok(None),
+        Ok(id) => Ok(Some(format!("The game's language is set to {} in {file}", language::name_of(id).unwrap_or_default()))),
+        Err(f) if f.code == "language_other" => Ok(Some(format!("{file} has something else in it, so it was left alone."))),
+        Err(f) => Err(f),
     }
 }
 
@@ -460,7 +481,7 @@ impl Engine {
             return Err(Fail::new("nothing_picked"));
         }
         tool::check(&job.tool)?;
-        let dir = place::prepare(&job.root)?;
+        let (dir, moved) = place::prepare(&job.root)?;
         let done = records::finished(&dir);
         let verify = steps.iter().all(|s| records::ready(&dir, &done, s.depot, s.manifest));
         {
@@ -476,8 +497,15 @@ impl Engine {
             let mut job = job;
             job.user = job.user.trim().to_string();
             sys::stay_awake(true);
+            if moved {
+                me.line(&format!("Moved the files you already had to {}", place::game(&dir).display()));
+            }
+            if let Some(old) = place::left_behind(&job.root) {
+                me.line(&format!("There is another copy of the game in {}. This app doesn't use it or delete it.", old.display()));
+            }
             let r = me.work(&mut job, &dir, &steps);
             records::restore(&dir);
+            place::drop_unused(&dir);
             sys::stay_awake(false);
             me.run.lock().unwrap().hide.clear();
             let end = match &r {
@@ -621,7 +649,9 @@ impl Engine {
             let mut asked: Vec<(u32, u64)> = wanted.iter().chain(&asks).copied().collect();
             asked.sort_by_key(|a| depots::place_of(a.0));
             *pass.asked.borrow_mut() = asked.iter().map(|a| a.0).collect();
-            let mut r = self.tries(&pass, &download_args(dir, &asked, &job.user, job.code), password);
+            let mut args = download_args(dir, &asked, &job.user, job.code);
+            args.extend(without_unused(dir, &wanted));
+            let mut r = self.tries(&pass, &args, password);
             self.learn(&pass, refused, told);
             let now = records::finished(dir);
             pass.done.borrow_mut().retain(|d| !wanted.iter().any(|w| w.0 == *d && now.get(d) != Some(&w.1)));
@@ -660,18 +690,14 @@ impl Engine {
     fn settle(&self, job: &Job, dir: &Path) -> Result<(), Fail> {
         let verify = self.state().kind == "verify";
         let picked = language::single_pick(&job.picks).filter(|_| !verify);
-        match language::settle(dir, picked, &job.game_lang) {
-            Ok(language::ENGLISH) => Ok(()),
-            Ok(id) => {
-                let name = language::name_of(id).unwrap_or_default();
-                self.line(&format!("The game's language is set to {name} in {}", language::path(dir).display()));
-                Ok(())
-            }
-            Err(f) if f.code == "language_other" => {
-                self.line(&format!("{} has something else in it, so it was left alone.", language::path(dir).display()));
-                Ok(())
-            }
-            Err(f) => Err(f),
+        self.tell_language(language_text(dir, language::settle(dir, picked, &job.game_lang))?);
+        Ok(())
+    }
+
+    fn tell_language(&self, text: Option<String>) {
+        if text.is_some() && self.run.lock().unwrap().language != text {
+            self.line(text.as_deref().unwrap_or_default());
+            self.run.lock().unwrap().language = text;
         }
     }
 
@@ -823,9 +849,12 @@ impl Engine {
 
     fn decide(&self, pass: &Pass) {
         pass.judged.set(true);
-        if let Err(f) = pass.judge() {
-            *pass.halt.borrow_mut() = Some(f);
+        let mut r = pass.judge();
+        if r.is_ok() && pass.expected.is_some() && self.state().kind == "install" {
+            let job = pass.job;
+            r = language_text(pass.dir, language::ahead(pass.dir, &job.picks, &job.game_lang)).map(|t| self.tell_language(t));
         }
+        *pass.halt.borrow_mut() = r.err();
     }
 
     fn read_line(&self, pass: &Pass, text: &str, whole: bool, password: &mut Option<String>, found: &mut Option<Fail>, seen: &mut f64) {
@@ -862,6 +891,9 @@ impl Engine {
         }
         if pass.halt.borrow().is_some() {
             return;
+        }
+        if t.starts_with("Warning: Unable to load filelist") {
+            *pass.halt.borrow_mut() = Some(Fail::with("step_failed", &[&pass.steps[0].depot.to_string()]));
         }
         if let Some(d) = refused(t) {
             pass.refused.borrow_mut().insert(d);

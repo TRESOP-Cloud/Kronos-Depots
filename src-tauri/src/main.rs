@@ -46,7 +46,9 @@ fn describe(app: &App) -> Value {
         app.keep(forget_place);
     }
     let s = app.settings.lock().unwrap().clone();
-    let dir = app.root().map(|r| place::game_dir(&r)).unwrap_or_default();
+    let root = app.root();
+    let dir = root.as_deref().map(place::current).unwrap_or_default();
+    let game = root.as_deref().map(place::shown).unwrap_or_default();
     let done = records::finished(&dir);
     let state = app.engine.state();
     let item = |id: &str| {
@@ -57,10 +59,11 @@ fn describe(app: &App) -> Value {
     let modes: Vec<Value> = depots::MODE_BUTTONS.iter().map(|id| item(id)).collect();
     let langs: Vec<Value> = depots::LANGS.iter().map(|l| item(l.id)).collect();
     let any = modes.iter().any(|m| m["installed"] == true);
-    let exe = dir.join("cod25-cod.exe").is_file();
+    let exe = game.join("cod25-cod.exe").is_file();
     json!({
         "root": s.root,
-        "dir": dir.display().to_string(),
+        "dir": game.display().to_string(),
+        "moveTo": root.as_deref().filter(|r| place::old(r).is_some()).map(|r| place::game(&place::base(r)).display().to_string()),
         "user": s.user,
         "method": s.method,
         "lang": s.lang,
@@ -69,7 +72,7 @@ fn describe(app: &App) -> Value {
         "wait": s.wait.as_ref().map(|w| json!({ "left": w.left(limit::now()), "resume": w.resume, "picks": w.picks })),
         "modes": modes,
         "langs": langs,
-        "gameLang": match language::read(&dir) {
+        "gameLang": match language::read(&game) {
             language::Forced::Missing => language::ENGLISH.to_string(),
             language::Forced::Known(id) => id.to_string(),
             language::Forced::Other(_) => "other".to_string(),
@@ -231,11 +234,11 @@ async fn set_game_lang(h: AppHandle, id: String) -> Result<(), Fail> {
         if app.engine.state().running {
             return Err(Fail::new("already_running"));
         }
-        let Some(dir) = app.root().map(|r| place::game_dir(&r)).filter(|d| d.is_dir()) else { return Err(Fail::new("place_other")) };
-        if id != language::ENGLISH && !language::installed(&dir).contains(&id.as_str()) {
+        let Some(root) = app.root().filter(|r| place::shown(r).is_dir()) else { return Err(Fail::new("place_other")) };
+        if id != language::ENGLISH && !language::installed(&place::current(&root)).contains(&id.as_str()) {
             return Err(Fail::new("language_other"));
         }
-        language::set(&dir, &id)?;
+        language::set(&place::shown(&root), &id)?;
         app.keep(|s| s.game_lang = id);
         Ok(())
     });
@@ -243,9 +246,22 @@ async fn set_game_lang(h: AppHandle, id: String) -> Result<(), Fail> {
 }
 
 #[tauri::command]
+async fn move_old(h: AppHandle) -> Result<(), Fail> {
+    let run = tauri::async_runtime::spawn_blocking(move || {
+        let app = h.state::<App>();
+        if app.engine.state().running {
+            return Err(Fail::new("already_running"));
+        }
+        let root = app.root().ok_or(Fail::new("place_other"))?;
+        place::move_old(&root).map(|_| ())
+    });
+    run.await.unwrap_or(Err(Fail::new("step_failed")))
+}
+
+#[tauri::command]
 async fn size(h: AppHandle, picks: Vec<String>) -> Option<u64> {
     let run = tauri::async_runtime::spawn_blocking(move || {
-        let dir = place::game_dir(&h.state::<App>().root()?);
+        let dir = place::current(&h.state::<App>().root()?);
         engine::size_left(&dir, &picks)
     });
     run.await.ok().flatten()
@@ -254,7 +270,7 @@ async fn size(h: AppHandle, picks: Vec<String>) -> Option<u64> {
 #[tauri::command]
 fn copy_text(app: State<'_, App>) -> String {
     let root = app.root().unwrap_or_default();
-    let hide = report::hide_from(&app.settings.lock().unwrap().user, &[&place::game_dir(&root), &root, &app.home]);
+    let hide = report::hide_from(&app.settings.lock().unwrap().user, &[&place::base(&root), &place::current(&root), &root, &app.home]);
     report::build(env!("CARGO_PKG_VERSION"), &app.engine.state(), &app.engine.lines(), &hide)
 }
 
@@ -396,7 +412,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![info, set_lang, set_game_lang, notice_read, pick_folder, start, answer, stop, open_folder, open_licenses, open_depot, quit, stay_stopped, size, copy_text, newer, open_github])
+        .invoke_handler(tauri::generate_handler![info, set_lang, set_game_lang, move_old, notice_read, pick_folder, start, answer, stop, open_folder, open_licenses, open_depot, quit, stay_stopped, size, copy_text, newer, open_github])
         .run(tauri::generate_context!());
     if let Err(e) = result {
         sys::message(TITLE, &format!("Kronos Installer couldn't open its window.\n\n{e}"));
